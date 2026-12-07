@@ -23,7 +23,7 @@ Paired ground-level and aerial images for cross-view geo-localization, collected
 | | |
 |---|---|
 | Pairs | {pairs} |
-| Ground view | {ground_size} px, 360° panorama strip, north at the image centre |
+| Ground view | {ground_size} px, 360° × {ground_fov:g}° equirectangular, horizon at the centre row, north at the centre column |
 | Aerial view | {aerial_size} px, north up, centred on the panorama position |
 | Ground sampling distance | {gsd} |
 | Areas | {areas} |
@@ -53,6 +53,8 @@ panorama; the stored ground views are already rotated so that north is at the ce
 | `utm` | `[easting, northing]` in metres |
 | `utmZone` | UTM zone of each pair |
 | `area` | Area of each pair |
+| `groundFovDeg` | Vertical field of view of the ground views, centred on the horizon |
+| `aerialMetresPerPixel` | Ground sampling distance of each aerial view |
 | `trainSet`, `valSet`{test_key} | Zero-based indices of the pairs of each split |
 
 UTM coordinates are planar, so the distance between two pairs of the same zone is the Euclidean
@@ -92,7 +94,7 @@ cells of different splits can still show overlapping ground, since an aerial pat
 """
 
 
-def export(dataset, target, name, zoom, pairs=None, block=500.0, val=0.2, test=0.0, seed=0):
+def export(dataset, target, name, zoom, aerial_cover=None, pairs=None, block=500.0, val=0.2, test=0.0, seed=0):
     """Copies the complete pairs of `dataset` to `target` and writes metadata, splits and a card."""
     target = Path(target)
     complete = [p for p in dataset.read_metadata()
@@ -138,15 +140,27 @@ def export(dataset, target, name, zoom, pairs=None, block=500.0, val=0.2, test=0
         "utm": [[row["utm_x"], row["utm_y"]] for row in rows],
         "utmZone": [row["utm_zone"] for row in rows],
         "area": [row["area"] for row in rows],
+        "groundFovDeg": None,
+        "aerialMetresPerPixel": None,
     }
     for part in parts:
         arrays[f"{part}Set"] = [index for index, row in enumerate(rows) if row["split"] == part]
-    (target / "metadata.json").write_text(json.dumps(arrays), encoding="utf-8")
 
     first = rows[0]
     ground_size = "{} × {}".format(*Image.open(target / first["ground"]).size)
     aerial_width = Image.open(target / first["aerial"]).size[0]
-    resolutions = sorted(aerial.ground_resolution(row["lat"], zoom) for row in rows)
+    ground_width, ground_height = Image.open(target / first["ground"]).size
+    ground_fov = round(360 * ground_height / ground_width, 2)
+    if aerial_cover:
+        resolutions = [aerial_cover / aerial_width] * 2
+        gsd = f"{resolutions[0] * 100:.1f} cm/px, {aerial_cover:g} m per patch at every latitude"
+    else:
+        resolutions = sorted(aerial.ground_resolution(row["lat"], zoom) for row in rows)
+        gsd = f"{resolutions[0] * 100:.1f}–{resolutions[-1] * 100:.1f} cm/px (Web Mercator zoom {zoom})"
+    arrays["groundFovDeg"] = ground_fov
+    arrays["aerialMetresPerPixel"] = [round(aerial_cover / aerial_width if aerial_cover else
+                                            aerial.ground_resolution(row["lat"], zoom), 5) for row in rows]
+    (target / "metadata.json").write_text(json.dumps(arrays), encoding="utf-8")
     splits = Counter(row["split"] for row in rows)
     by_area = Counter(row["area"] or "-" for row in rows)
     by_area_split = Counter((row["area"] or "-", row["split"]) for row in rows)
@@ -157,7 +171,8 @@ def export(dataset, target, name, zoom, pairs=None, block=500.0, val=0.2, test=0
         pairs=len(rows),
         ground_size=ground_size,
         aerial_size=f"{aerial_width} × {aerial_width}",
-        gsd=f"{resolutions[0] * 100:.1f}–{resolutions[-1] * 100:.1f} cm/px (Web Mercator zoom {zoom})",
+        ground_fov=ground_fov,
+        gsd=gsd,
         areas=len(by_area),
         columns="`, `".join(COLUMNS),
         split_rows="\n".join(f"| {part} | {splits[part]} |" for part in parts),

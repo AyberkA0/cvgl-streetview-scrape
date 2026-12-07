@@ -220,3 +220,63 @@ def test_gps_exif_round_trip(tmp_path):
     assert (gps[1], gps[3]) == ("N", "W")
     assert degrees(gps[2]) == pytest.approx(41.2074567, abs=1e-8)
     assert degrees(gps[4]) == pytest.approx(32.6564321, abs=1e-8)
+
+
+def test_zoom_for_never_upsamples():
+    for lat in (0.0, 35.7, 41.2, 60.0):
+        zoom = aerial.zoom_for(lat, 175, 768)
+        assert aerial.ground_resolution(lat, zoom) <= 175 / 768
+        assert aerial.ground_resolution(lat, zoom - 1) > 175 / 768
+    assert aerial.zoom_for(0.0, 10, 4096) == aerial.MAX_ZOOM      # finer than any level
+
+
+def test_aerial_cover_is_the_same_at_every_latitude(monkeypatch):
+    import asyncio, io
+
+    def tile_png(_session, url, **_):
+        # Tile pixels hold their Web Mercator x coordinate modulo 256 in the red channel
+        image = Image.new("RGB", (256, 256))
+        image.putdata([(x, 0, 0) for _ in range(256) for x in range(256)])
+        buffer = io.BytesIO(); image.save(buffer, "PNG")
+
+        async def body():
+            return buffer.getvalue()
+        return body()
+
+    monkeypatch.setattr(aerial, "fetch", tile_png)
+    for lat in (1.3, 35.7, 59.9):
+        patch = asyncio.run(aerial.aerial_view(None, lat, 10.0, 19, 128, cover=175))
+        assert patch.size == (128, 128)
+    legacy = asyncio.run(aerial.aerial_view(None, 41.2, 32.6, 19, 256))
+    assert legacy.size == (256, 256)
+
+
+def test_full_sphere_ground_view():
+    width, height = streetview.SIZES[8]
+    streetview.check_size(2048, 1024)
+    assert streetview.tile_rows(2048, 1024) == [0, 1, 2, 3]
+    pano = Image.new("RGB", (width, height))
+    pano.paste((0, 0, 255), (0, height // 2 - 8, width, height // 2 + 8))
+    tiles = {(x, y): pano.crop((x * 512, y * 512, (x + 1) * 512, (y + 1) * 512))
+             for x in range(8) for y in range(4)}
+    sphere = streetview.build_strip(tiles, 0, 2048, 1024)
+    assert sphere.size == (2048, 1024)
+    assert sphere.getpixel((300, 512))[2] > 200 and sphere.getpixel((300, 100))[2] < 50
+
+
+def test_export_records_physical_format(tmp_path):
+    from cvgl_scrape.dataset import Dataset
+    from cvgl_scrape.export import export
+    dataset = Dataset(tmp_path / "raw")
+    panoramas = [pano(f"p{i}", 41 + i * 0.01, 32, year=2020) for i in range(4)]
+    dataset.write_metadata(panoramas)
+    for view, size in (("ground", (2048, 1024)), ("aerial", (768, 768))):
+        (dataset.root / view).mkdir()
+        for p in panoramas:
+            Image.new("RGB", size).save(dataset.path(view, p))
+    export(dataset, tmp_path / "out", "DEMO", 19, aerial_cover=175.0, block=500, val=0.25)
+    arrays = json.loads((tmp_path / "out" / "metadata.json").read_text())
+    assert arrays["groundFovDeg"] == 180.0
+    assert arrays["aerialMetresPerPixel"] == [round(175 / 768, 5)] * 4
+    card = (tmp_path / "out" / "README.md").read_text(encoding="utf-8")
+    assert "360° × 180°" in card and "175 m per patch" in card

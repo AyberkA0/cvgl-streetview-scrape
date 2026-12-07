@@ -1,0 +1,8 @@
+# Physical format for new collections: full-sphere ground views and aerial patches that cover
+# the same ground at every latitude. Combine with an area, e.g.
+#   cvgl-scrape run --config configs/physical.yaml --areas configs/areas/<cities>.yaml --out data/raw/<name>
+#   cvgl-scrape export --config configs/physical.yaml --out data/raw/<name> --to <NAME>
+
+ground_size: 2048x1024
+aerial_size: 768
+aerial_cover: 175

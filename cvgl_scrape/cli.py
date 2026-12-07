@@ -28,6 +28,7 @@ DEFAULTS = {
     "seed": 0,
     "ground_size": (1232, 324),
     "aerial_size": 256,
+    "aerial_cover": None,
     "zoom": 19,
     "concurrency": 16,
 }
@@ -96,7 +97,10 @@ def build_parser(config):
     group.add_argument("--aerial-size", type=int, metavar="PX",
                        help="edge length in pixels (default: %(default)s)")
     group.add_argument("--zoom", type=int,
-                       help="Web Mercator zoom level (default: %(default)s)")
+                       help="Web Mercator zoom level (default: %(default)s); ignored with --aerial-cover")
+    group.add_argument("--aerial-cover", type=float, metavar="M",
+                       help="ground covered by a patch in metres, the same at every latitude; "
+                            "the zoom level is chosen per panorama (default: fixed zoom)")
 
     build = argparse.ArgumentParser(add_help=False)
     build.add_argument("--to", metavar="DIR", required=True, help="directory of the compiled dataset")
@@ -239,13 +243,21 @@ def download_ground(args):
 
 def download_aerial(args):
     panoramas = Dataset(args.out).read_metadata()
-    if panoramas:
+    if panoramas and args.aerial_cover:
+        zooms = sorted({aerial.zoom_for(p["lat"], args.aerial_cover, args.aerial_size) for p in panoramas})
+        print(f"{args.aerial_cover:g} m per patch, {args.aerial_cover / args.aerial_size * 100:.1f} cm/px, "
+              f"zoom {'-'.join(map(str, (zooms[0], zooms[-1]))) if len(zooms) > 1 else zooms[0]}")
+        native = min(aerial.ground_resolution(p["lat"], aerial.MAX_ZOOM) for p in panoramas)
+        if native > args.aerial_cover / args.aerial_size:
+            print(f"warning: finer than zoom {aerial.MAX_ZOOM} ({native * 100:.1f} cm/px); "
+                  "patches are upsampled", file=sys.stderr)
+    elif panoramas:
         latitude = sum(p["lat"] for p in panoramas) / len(panoramas)
         print(f"zoom {args.zoom}: {aerial.ground_resolution(latitude, args.zoom) * 100:.1f} cm/px, "
               f"{aerial.ground_resolution(latitude, args.zoom) * args.aerial_size:.1f} m per patch")
     return download(args, "aerial", "aerial",
-                    lambda session, p: aerial.aerial_view(session, p["lat"], p["lon"],
-                                                          args.zoom, args.aerial_size))
+                    lambda session, p: aerial.aerial_view(session, p["lat"], p["lon"], args.zoom,
+                                                          args.aerial_size, args.aerial_cover))
 
 
 def status(args):
@@ -262,7 +274,8 @@ def status(args):
 
 def compile_dataset(args):
     target = Path(args.to)
-    count, splits = export(Dataset(args.out), target, args.name or target.name, args.zoom, pairs=args.pairs,
+    count, splits = export(Dataset(args.out), target, args.name or target.name, args.zoom,
+                           aerial_cover=args.aerial_cover, pairs=args.pairs,
                            block=args.block, val=args.val, test=args.test, seed=args.seed)
     print(f"{target}: {count} pairs (" + ", ".join(f"{part} {size}" for part, size in sorted(splits.items())) + ")")
     if args.pairs and count < args.pairs:

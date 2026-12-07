@@ -13,6 +13,25 @@ Disclaimer: This tool is developed strictly for educational and academic researc
 | Ground | 1232 × 324        | 360° panorama strip, north at the image centre, ±47° around horizon  |
 | Aerial | 256 × 256         | Satellite patch, north up, centred on the panorama position          |
 
+The defaults reproduce the earlier datasets. For new collections the physical format is
+recommended: a full-sphere ground view and an aerial patch that covers the same ground at every
+latitude (`configs/physical.yaml`):
+
+| View   | Size (px)   | Content                                                                    |
+|--------|-------------|----------------------------------------------------------------------------|
+| Ground | 2048 × 1024 | Full 360° × 180° equirectangular panorama, north at the centre column      |
+| Aerial | 768 × 768   | 175 m × 175 m (22.8 cm/px) at every latitude, north up                     |
+
+```
+cvgl-scrape run --config configs/physical.yaml --center 41.2074 32.6564 --radius 0.5 --out data/example
+```
+
+With a fixed zoom level the ground covered by an aerial patch shrinks with cos(latitude): at zoom
+19 a 256 px patch covers 76 m at the equator and 57 m at 41° N. `--aerial-cover` fixes it in
+metres instead; for every panorama the lowest zoom level that is at least as fine as the target
+resolution is fetched and downsampled. A ground view of height = width / 2 keeps the whole sphere,
+so any band around the horizon can be cut later without collecting again.
+
 ## Examples
 
 Illustrations of the output format, not collected imagery. Each pair is rendered from one synthetic
@@ -90,6 +109,7 @@ command again. The exit status is non-zero if any request failed permanently.
 | `--ground-size WxH`   | `1232x324`   | Size of the ground view                                     |
 | `--aerial-size PX`    | `256`        | Edge length of the aerial view                              |
 | `--zoom`              | `19`         | Web Mercator zoom level of the aerial view                  |
+| `--aerial-cover M`    |              | Ground covered by the aerial view in metres, at any latitude; replaces `--zoom` |
 | `--limit N`           |              | Download only the first N panoramas                         |
 | `--concurrency N`     | `16`         | Panoramas processed at the same time                        |
 
@@ -145,7 +165,8 @@ EXAMPLE/
   aerial/          <panoid>.jpg
 ```
 
-`trainSet` and `valSet` are zero-based indices into the other arrays, which follow the row order of
+`metadata.json` also records `groundFovDeg`, the vertical field of view of the ground views, and
+`aerialMetresPerPixel` for every pair. `trainSet` and `valSet` are zero-based indices into the other arrays, which follow the row order of
 `metadata.csv`. Because UTM coordinates are planar, the distance in metres between two pairs of the
 same zone is the Euclidean distance of their `utm` entries.
 

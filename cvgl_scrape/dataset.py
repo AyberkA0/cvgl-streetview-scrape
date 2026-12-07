@@ -39,7 +39,8 @@ def gps_exif(lat, lon, description=None):
     return exif
 
 
-FIELDS = ["panoid", "area", "lat", "lon", "utm_x", "utm_y", "utm_zone", "heading", "year", "month"]
+FIELDS = ["panoid", "area", "source", "lat", "lon", "utm_x", "utm_y", "utm_zone", "heading", "pitch", "roll",
+          "year", "month"]
 
 MAP_PAGE = """<!doctype html>
 <meta charset="utf-8">
@@ -76,7 +77,7 @@ class Dataset:
         assign_utm(panoramas)
         self.root.mkdir(parents=True, exist_ok=True)
         with open(self.metadata, "w", newline="", encoding="utf-8") as file:
-            writer = csv.DictWriter(file, fieldnames=FIELDS)
+            writer = csv.DictWriter(file, fieldnames=FIELDS, extrasaction="ignore")
             writer.writeheader()
             writer.writerows(panoramas)
 
@@ -89,7 +90,10 @@ class Dataset:
                 "area": row.get("area") or "",
                 "lat": float(row["lat"]),
                 "lon": float(row["lon"]),
+                "source": row.get("source") or "",
                 "heading": float(row["heading"]),
+                "pitch": float(row["pitch"]) if row.get("pitch") else None,
+                "roll": float(row["roll"]) if row.get("roll") else None,
                 "year": int(row["year"]) if row["year"] else None,
                 "month": int(row["month"]) if row["month"] else None,
             } for row in csv.DictReader(file)])

@@ -20,6 +20,9 @@ ZOOM = 3
 TILE = 512
 SIZES = {8: (4096, 2048), 7: (3328, 1664)}
 MAX_WIDTH = 3328
+# Image type in the search response: 2 is a Google Street View capture, 10 a photo sphere
+# uploaded by a user or a third party (other camera, height and processing).
+SOURCES = {2: "google", 10: "user"}
 
 
 def parse_search(text):
@@ -47,11 +50,15 @@ def parse_search(text):
     panoramas = []
     for index, entry in enumerate(entries):
         try:
+            pose = entry[2][2]
             panorama = {
                 "panoid": entry[0][1],
+                "source": SOURCES.get(entry[0][0], "other"),
                 "lat": float(entry[2][0][2]),
                 "lon": float(entry[2][0][3]),
-                "heading": float(entry[2][2][0]),
+                "heading": float(pose[0]),
+                "pitch": round(float(pose[1]) - 90, 4) if len(pose) > 1 and pose[1] is not None else None,
+                "roll": round((float(pose[2]) + 180) % 360 - 180, 4) if len(pose) > 2 and pose[2] is not None else None,
                 "year": None,
                 "month": None,
             }

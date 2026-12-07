@@ -280,3 +280,21 @@ def test_export_records_physical_format(tmp_path):
     assert arrays["aerialMetresPerPixel"] == [round(175 / 768, 5)] * 4
     card = (tmp_path / "out" / "README.md").read_text(encoding="utf-8")
     assert "360° × 180°" in card and "175 m per patch" in card
+
+
+def test_parse_search_reports_source_and_pose():
+    google = [[2, "g" * 22], None, [[None, None, 41.0, 32.0], [100.0], [10.0, 91.5, 358.5]]]
+    sphere = [[10, "CIAB" + "u" * 24], None, [[None, None, 41.0, 32.0], [100.0], [20.0, 89.0, 1.0]]]
+    nearest = [None] * 7
+    nearest[5] = [[None, None, None, [[google, sphere]], None, None, None, None, []]]
+    first, second = streetview.parse_search(json.dumps([[0], nearest]))
+    assert (first["source"], first["pitch"], first["roll"]) == ("google", 1.5, -1.5)
+    assert (second["source"], second["pitch"], second["roll"]) == ("user", -1.0, 1.0)
+
+
+def test_metadata_round_trip_keeps_pose(tmp_path):
+    from cvgl_scrape.dataset import Dataset
+    dataset = Dataset(tmp_path)
+    dataset.write_metadata([{**pano("a", 41.0, 32.0), "source": "google", "pitch": 1.5, "roll": -0.5}])
+    (row,) = dataset.read_metadata()
+    assert (row["source"], row["pitch"], row["roll"]) == ("google", 1.5, -0.5)

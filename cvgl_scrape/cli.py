@@ -25,6 +25,7 @@ DEFAULTS = {
     "thin": None,
     "target": None,
     "balance": False,
+    "include_user": False,
     "seed": 0,
     "ground_size": (1232, 324),
     "aerial_size": 256,
@@ -83,6 +84,8 @@ def build_parser(config):
     group.add_argument("--balance", action="store_true", default=None,
                        help="spread --target evenly over the areas")
     group.add_argument("--seed", type=int, help="seed of the random choice (default: %(default)s)")
+    group.add_argument("--include-user", action="store_true", default=None,
+                       help="keep photo spheres uploaded by users; by default only Street View captures")
 
     limit = argparse.ArgumentParser(add_help=False)
     limit.add_argument("--limit", type=int, metavar="N",
@@ -192,6 +195,11 @@ def search(args):
             panoramas.append({**panorama, "area": name})
     ok = report("search", outcomes, errors)
     print(f"{len(panoramas)} panoramas inside the area")
+    if not args.include_user:
+        kept = [p for p in panoramas if p["source"] == "google"]
+        if len(kept) < len(panoramas):
+            print(f"{len(kept)} after dropping {len(panoramas) - len(kept)} photo spheres not captured by Street View")
+        panoramas = kept
 
     if args.thin:
         panoramas = thin(panoramas, args.thin)

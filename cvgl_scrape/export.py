@@ -12,8 +12,8 @@ from PIL import Image
 from . import aerial
 from .selection import split
 
-COLUMNS = ["panoid", "area", "lat", "lon", "utm_x", "utm_y", "utm_zone", "heading", "year", "month",
-           "split", "ground", "aerial"]
+COLUMNS = ["panoid", "area", "source", "lat", "lon", "utm_x", "utm_y", "utm_zone", "heading", "pitch", "roll",
+           "year", "month", "split", "ground", "aerial"]
 
 CARD = """# {name}
 
@@ -42,7 +42,9 @@ Paired ground-level and aerial images for cross-view geo-localization, collected
 `metadata.csv` and the split files share the columns `{columns}`. `ground` and `aerial` are paths
 relative to this directory. `heading` is the compass direction of the centre of the original
 panorama; the stored ground views are already rotated so that north is at the centre column.
-`year` and `month` are empty where the capture date is not reported.
+`pitch` and `roll` are the camera pose reported by Street View in degrees (0 = level); the stored
+views are not corrected for them. `source` is `google` for Street View captures and `user` for
+uploaded photo spheres. `year` and `month` are empty where the capture date is not reported.
 
 `metadata.json` holds the same pairs in the order of `metadata.csv`:
 
